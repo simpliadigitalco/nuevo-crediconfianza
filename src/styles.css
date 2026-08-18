@@ -1,0 +1,113 @@
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* CrediConfianza — Brand fonts */
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600;700&display=swap");
+
+@theme inline {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Marca CrediConfianza */
+  --color-jungle: var(--jungle);
+  --color-deep: var(--deep);
+  --color-gold: var(--gold);
+  --color-amber: var(--amber);
+  --color-sand: var(--sand);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+}
+
+:root {
+  --radius: 0.75rem;
+
+  /* Identidad CrediConfianza */
+  --jungle: oklch(0.42 0.09 155);     /* #1A5C3E Verde Selva */
+  --deep: oklch(0.32 0.08 155);       /* #0F3D2A Verde Profundo */
+  --gold: oklch(0.68 0.13 78);        /* #C8922A Oro Inca */
+  --amber: oklch(0.78 0.15 82);       /* #E8B84B Ámbar */
+  --sand: oklch(0.96 0.012 80);       /* #F4F1EA Arena Natural */
+
+  --success: oklch(0.55 0.14 150);
+  --warning: oklch(0.78 0.15 70);
+  --danger: oklch(0.58 0.22 27);
+
+  --background: var(--sand);
+  --foreground: oklch(0.18 0.02 155);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.18 0.02 155);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.18 0.02 155);
+
+  --primary: var(--jungle);
+  --primary-foreground: oklch(0.99 0 0);
+
+  --secondary: oklch(0.94 0.015 80);
+  --secondary-foreground: var(--deep);
+
+  --muted: oklch(0.93 0.012 80);
+  --muted-foreground: oklch(0.45 0.02 155);
+
+  --accent: var(--gold);
+  --accent-foreground: oklch(0.99 0 0);
+
+  --destructive: var(--danger);
+  --destructive-foreground: oklch(0.99 0 0);
+
+  --border: oklch(0.88 0.012 80);
+  --input: oklch(0.92 0.012 80);
+  --ring: var(--jungle);
+}
+
+.dark {
+  --background: oklch(0.18 0.02 155);
+  --foreground: oklch(0.98 0.01 80);
+  --card: var(--deep);
+  --card-foreground: oklch(0.98 0.01 80);
+  --primary: var(--gold);
+  --primary-foreground: var(--deep);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 12%);
+}
+
+@layer base {
+  * { border-color: var(--color-border); }
+  html, body { background-color: var(--color-background); color: var(--color-foreground); }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+  /* iOS safe area helpers */
+  .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+  .safe-top { padding-top: max(env(safe-area-inset-top), 0px); }
+}
