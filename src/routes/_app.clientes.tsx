@@ -8,6 +8,7 @@ import { fmtMoneda } from "@/lib/format";
 import { Phone, MapPin, Users, Plus, Search, ChevronRight, FilePlus2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ExportExcelButton } from "@/components/ExportExcelButton";
+import { PanelClientesNuevos, PanelClientesRenovados } from "@/components/ReportesClientes";
 
 
 export const Route = createFileRoute("/_app/clientes")({
@@ -15,7 +16,18 @@ export const Route = createFileRoute("/_app/clientes")({
   head: () => ({ meta: [{ title: "Clientes — CrediConfianza" }] }),
 });
 
-type Filtro = "todos" | "por_cobrar" | "activos" | "atrasados" | "sin_credito";
+// "nuevos" y "renovados" no filtran la lista de cartera: abren reportes con su
+// propio rango de fechas y filtro por asesor.
+type Filtro =
+  | "todos"
+  | "por_cobrar"
+  | "activos"
+  | "atrasados"
+  | "sin_credito"
+  | "nuevos"
+  | "renovados";
+
+const FILTROS_REPORTE: Filtro[] = ["nuevos", "renovados"];
 
 const DIAS_FRECUENCIA: Record<string, number> = { diario: 1, semanal: 7, quincenal: 15 };
 
@@ -152,6 +164,10 @@ function ClientesIndex() {
     });
   }, [enriquecidos, q, filtro, isAdmin, verTodos, user]);
 
+  // En modo reporte la cartera no se lista: cada panel trae su propio rango de
+  // fechas, su filtro por asesor y sus propios totales.
+  const esReporte = FILTROS_REPORTE.includes(filtro);
+
   return (
     <div className="space-y-4">
       <div className="flex items-end justify-between">
@@ -177,6 +193,8 @@ function ClientesIndex() {
 
       </div>
 
+      {!esReporte && (
+      <>
       {/* Métrica Por cobrar hoy */}
       <button
         type="button"
@@ -230,6 +248,8 @@ function ClientesIndex() {
           className="h-11 pl-9"
         />
       </div>
+      </>
+      )}
 
       <div className="sticky top-0 z-10 -mx-4 px-4 py-2 bg-background/95 backdrop-blur border-b border-border/50">
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
@@ -239,6 +259,8 @@ function ClientesIndex() {
             ["activos", "Al día"],
             ["atrasados", "Atrasados"],
             ["sin_credito", "Sin crédito"],
+            ["nuevos", "Nuevos"],
+            ["renovados", "Renovados"],
           ] as [Filtro, string][]).map(([k, l]) => (
             <button
               key={k}
@@ -257,6 +279,11 @@ function ClientesIndex() {
         </div>
       </div>
 
+      {filtro === "nuevos" && <PanelClientesNuevos />}
+      {filtro === "renovados" && <PanelClientesRenovados />}
+
+      {!esReporte && (
+      <>
       {isLoading && <div className="text-sm text-muted-foreground">Cargando…</div>}
 
       {!isLoading && filtrados.length === 0 && (
@@ -429,6 +456,8 @@ function ClientesIndex() {
           );
         })}
       </div>
+      </>
+      )}
     </div>
   );
 }

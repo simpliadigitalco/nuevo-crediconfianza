@@ -126,6 +126,23 @@ export async function crearCreditoServer(userId: string, input: CrearCreditoInpu
   if (eCount) throw new Error(eCount.message);
   if ((count ?? 0) > 0) throw new Error("El cliente ya tiene un crédito activo");
 
+  // ¿Es una RENOVACIÓN? El cliente ya terminó de pagar por completo un crédito
+  // anterior y ahora se le presta de nuevo. Guardamos el vínculo con ese crédito
+  // en credito_padre_id para dejar la trazabilidad explícita.
+  //
+  // tipo_credito se queda en "nuevo" a propósito: es plata nueva desembolsada, y
+  // ese campo alimenta el cierre de caja, el panel admin y las exportaciones
+  // ("nuevos" vs "refinanciados"). Marcarlo distinto falsearía esos reportes.
+  const { data: previoCancelado } = await supabaseAdmin
+    .from("creditos")
+    .select("id")
+    .eq("cliente_id", input.cliente_id)
+    .eq("estado", "cancelado")
+    .is("deleted_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   const monto = Number(input.monto_prestado);
   const seguro = Number(input.seguro_valor ?? 0);
   const cuotas = Number(input.numero_cuotas);
@@ -182,6 +199,7 @@ export async function crearCreditoServer(userId: string, input: CrearCreditoInpu
       fecha_fin_estimada: fechaFinStr,
       estado: "activo",
       tipo_credito: "nuevo",
+      credito_padre_id: previoCancelado?.id ?? null,
       cuotas_esperadas: 0,
       cuotas_pagadas: 0,
       total_pagado: 0,

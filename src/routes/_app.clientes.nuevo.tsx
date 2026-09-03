@@ -9,9 +9,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Loader2, UserPlus } from "lucide-react";
+import { ArrowLeft, Loader2, UserPlus, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { enqueue } from "@/lib/sync-queue";
+import { verificarDocumento } from "@/lib/reportes-clientes.functions";
+
+interface DocDuplicado {
+  cliente_id: string;
+  nombre_completo: string;
+  codigo_cliente: string | null;
+  asesor_nombre: string;
+  es_de_mi_cartera: boolean;
+}
 
 export const Route = createFileRoute("/_app/clientes/nuevo")({
   component: NuevoClientePage,
@@ -34,6 +43,38 @@ function NuevoClientePage() {
     permitir_quincenal: false,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Verificación de documento duplicado. Corre en el servidor porque por RLS el
+  // asesor no puede leer clientes de otros asesores: desde el navegador nunca
+  // detectaría el duplicado más importante, el que ya está en otra cartera.
+  const [dup, setDup] = useState<DocDuplicado | null>(null);
+  const [verificando, setVerificando] = useState(false);
+  const [docVerificado, setDocVerificado] = useState<string | null>(null);
+
+  async function chequearDocumento(doc: string): Promise<DocDuplicado | null> {
+    const d = (doc ?? "").trim();
+    if (d.length < 4) {
+      setDup(null);
+      setDocVerificado(null);
+      return null;
+    }
+    setVerificando(true);
+    try {
+      const r = (await verificarDocumento({ data: { documento: d } })) as any;
+      const hallado = r?.existe ? (r as DocDuplicado) : null;
+      setDup(hallado);
+      setDocVerificado(d);
+      return hallado;
+    } catch {
+      // Sin conexión o error puntual: no bloqueamos el registro. La restricción
+      // UNIQUE de la base sigue siendo la última defensa contra duplicados.
+      setDup(null);
+      setDocVerificado(null);
+      return null;
+    } finally {
+      setVerificando(false);
+    }
+  }
 
   const set = <K extends keyof ClienteForm>(k: K, v: ClienteForm[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -67,10 +108,25 @@ function NuevoClientePage() {
       if (row?.offline) nav({ to: "/clientes" });
       else nav({ to: "/clientes/$id", params: { id: row!.id } });
     },
-    onError: (e: Error) => toast.error(e.message ?? "No se pudo registrar"),
+    onError: (e: Error) => {
+      // La BD tiene UNIQUE sobre documento_identidad y codigo_cliente. Sin esto
+      // el asesor veía el error crudo de Postgres, incomprensible.
+      const msg = e?.message ?? "";
+      if (/duplicate key|unique constraint|23505/i.test(msg)) {
+        if (/documento_identidad/i.test(msg)) {
+          toast.error("Ese documento ya está registrado. El cliente no es nuevo.");
+        } else if (/codigo_cliente/i.test(msg)) {
+          toast.error("Ese código de cliente ya existe. Genera uno distinto.");
+        } else {
+          toast.error("Ya existe un cliente con esos datos.");
+        }
+        return;
+      }
+      toast.error(msg || "No se pudo registrar");
+    },
   });
 
-  function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     const res = clienteSchema.safeParse(form);
     if (!res.success) {
@@ -81,6 +137,21 @@ function NuevoClientePage() {
       return;
     }
     setErrors({});
+
+    // Verificación final antes de guardar, por si el campo nunca perdió el foco.
+    const doc = (res.data.documento_identidad ?? "").trim();
+    const existente = doc === docVerificado ? dup : await chequearDocumento(doc);
+    if (existente) {
+      toast.error(
+        "Ese documento ya pertenece a " +
+          existente.nombre_completo +
+          " (asesor: " +
+          existente.asesor_nombre +
+          "). No es un cliente nuevo.",
+      );
+      return;
+    }
+
     mut.mutate(res.data);
   }
 
@@ -129,12 +200,61 @@ function NuevoClientePage() {
             <Campo label="Documento identidad *" error={errors.documento_identidad}>
               <Input
                 value={form.documento_identidad ?? ""}
-                onChange={(e) => set("documento_identidad", e.target.value)}
+                onChange={(e) => {
+                  set("documento_identidad", e.target.value);
+                  if (dup) setDup(null);
+                  setDocVerificado(null);
+                }}
+                onBlur={(e) => void chequearDocumento(e.target.value)}
                 placeholder="DNI / CE"
-                className="h-12"
+                className={
+                  "h-12 " +
+                  (dup ? "border-[var(--danger)] focus-visible:ring-[var(--danger)]" : "")
+                }
               />
             </Campo>
           </div>
+
+          {verificando && (
+            <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+              <Loader2 className="size-3 animate-spin" /> Verificando documento…
+            </p>
+          )}
+
+          {dup && (
+            <div className="rounded-xl bg-[var(--danger)]/10 border border-[var(--danger)]/30 p-3 flex items-start gap-2.5">
+              <AlertTriangle className="size-4 text-[var(--danger)] shrink-0 mt-0.5" />
+              <div className="text-sm min-w-0">
+                <div className="font-semibold text-[var(--danger)]">Este cliente ya existe</div>
+                <p className="text-muted-foreground mt-0.5">
+                  <span className="font-medium text-foreground">{dup.nombre_completo}</span>
+                  {dup.codigo_cliente ? " · #" + dup.codigo_cliente : ""}
+                  <br />
+                  Asesor: <span className="font-medium text-foreground">{dup.asesor_nombre}</span>
+                  {dup.es_de_mi_cartera ? " (tu cartera)" : ""}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  No cuenta como cliente nuevo. Si necesita otro crédito, usa “Nuevo
+                  préstamo” sobre el registro que ya existe.
+                </p>
+                {dup.es_de_mi_cartera && (
+                  <Link
+                    to="/clientes/$id"
+                    params={{ id: dup.cliente_id }}
+                    className="inline-flex mt-2 text-xs font-semibold text-[var(--jungle)] underline"
+                  >
+                    Ver ficha del cliente
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
+          {!dup && !verificando && docVerificado && (
+            <p className="text-xs text-[var(--success)] flex items-center gap-1.5">
+              <CheckCircle2 className="size-3.5" /> Documento libre — es un cliente nuevo.
+            </p>
+          )}
 
           <Campo label="Dirección *" error={errors.direccion}>
             <Input
@@ -178,8 +298,8 @@ function NuevoClientePage() {
 
         <Button
           type="submit"
-          disabled={mut.isPending}
-          className="w-full h-14 text-base font-semibold bg-[var(--jungle)] hover:bg-[var(--jungle)]/90"
+          disabled={mut.isPending || verificando || !!dup}
+          className="w-full h-14 text-base font-semibold bg-[var(--jungle)] hover:bg-[var(--jungle)]/90 disabled:opacity-60"
         >
           {mut.isPending ? (
             <Loader2 className="size-5 animate-spin" />

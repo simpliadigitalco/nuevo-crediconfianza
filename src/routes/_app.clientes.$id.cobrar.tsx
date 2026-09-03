@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   pagoSchema,
   LABEL_METODO,
-  calcularMora,
+  obtenerAtrasoDetalle,
   hoyISO,
   type MetodoPago,
   type PagoForm,
@@ -56,15 +56,17 @@ function CobrarPage() {
   const credito = ctx?.credito as any | null;
   const cliente = ctx?.cliente;
 
+  // Usamos obtenerAtrasoDetalle (igual que la lista de clientes y el servidor):
+  // descuenta la cuota que vence HOY del conteo de mora. calcularMora la incluía,
+  // y por eso el día de pago esta pantalla mostraba una cuota atrasada de más.
   const mora = useMemo(() => {
     if (!credito) return null;
-    return calcularMora({
-      fecha_inicio: credito.fecha_inicio,
-      frecuencia_pago: credito.frecuencia_pago,
-      numero_cuotas: credito.numero_cuotas,
-      cuotas_pagadas: credito.cuotas_pagadas ?? 0,
-      valor_cuota: Number(credito.valor_cuota),
-    });
+    const d = obtenerAtrasoDetalle(credito, hoyISO());
+    return {
+      cuotasAtrasadas: d.cuotasVencidasPasadas,
+      diasAtraso: d.diasAtraso,
+      montoVencido: d.moraMontoCredito,
+    };
   }, [credito]);
 
   const [form, setForm] = useState<PagoForm>({
@@ -74,28 +76,17 @@ function CobrarPage() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // Defaults sugeridos cuando carga el crédito
-  useMemo(() => {
-    if (!credito || form.monto_abono) return;
-    const sug = mora && mora.cuotasAtrasadas > 0
-      ? Number(credito.valor_cuota) * mora.cuotasAtrasadas
-      : Number(credito.valor_cuota);
-    setForm((f) => ({ ...f, monto_abono: sug as unknown as number }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [credito]);
+  // El monto NO se sugiere ni se autocompleta. El asesor escribe exactamente lo
+  // que recibió del cliente.
+  //
+  // Antes el campo venía precargado con la cuota del día y había botones de
+  // "cuota / atrasadas / saldo total". Eso permitía registrar un abono con un
+  // solo toque, sin haber contado la plata, y quedaban asentados montos que en
+  // realidad nunca se recibieron. La cuota, las cuotas en mora y el saldo siguen
+  // a la vista arriba como referencia, pero ya no se pueden volcar al campo.
 
   const set = <K extends keyof PagoForm>(k: K, v: PagoForm[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
-
-  const sugerencias = useMemo(() => {
-    if (!credito) return [];
-    const c = Number(credito.valor_cuota);
-    const saldo = Number(credito.saldo_pendiente);
-    const arr = [{ label: "1 cuota", v: c }];
-    if (mora && mora.cuotasAtrasadas > 1) arr.push({ label: `${mora.cuotasAtrasadas} cuotas`, v: c * mora.cuotasAtrasadas });
-    arr.push({ label: "Saldo total", v: saldo });
-    return arr.filter((x) => x.v > 0 && x.v <= saldo);
-  }, [credito, mora]);
 
   const mut = useMutation({
     mutationFn: async () => {
@@ -228,23 +219,13 @@ function CobrarPage() {
               value={String(form.monto_abono ?? "")}
               onChange={(e) => set("monto_abono", e.target.value as unknown as number)}
               className="h-14 text-2xl font-bold text-[var(--deep)]"
+              placeholder="0.00"
               autoFocus
             />
             {errors.monto_abono && <p className="text-xs text-[var(--danger)]">{errors.monto_abono}</p>}
-            {sugerencias.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-2">
-                {sugerencias.map((s) => (
-                  <button
-                    key={s.label}
-                    type="button"
-                    onClick={() => set("monto_abono", s.v as unknown as number)}
-                    className="text-xs font-semibold rounded-full px-3 py-1.5 bg-[var(--jungle)]/10 text-[var(--jungle)] hover:bg-[var(--jungle)]/20"
-                  >
-                    {s.label} · {fmtMoneda(s.v)}
-                  </button>
-                ))}
-              </div>
-            )}
+            <p className="text-[11px] text-muted-foreground pt-1">
+              Escribe el monto exacto que recibiste del cliente.
+            </p>
           </div>
 
           <div className="space-y-1.5">

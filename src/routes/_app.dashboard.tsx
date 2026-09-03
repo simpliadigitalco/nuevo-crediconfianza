@@ -6,9 +6,10 @@ import { useAuth } from "@/lib/auth-context";
 import { contarDiasHabiles, agregarDiasHabiles, hoyISO, obtenerAtrasoDetalle } from "@/lib/cobros";
 import { fmtMoneda } from "@/lib/format";
 import { TrendingUp, AlertTriangle, Users, CheckCircle2, Clock, Banknote, Plus, FilePlus2 } from "lucide-react";
+import { AdminOnly } from "@/components/AdminOnly";
 
 export const Route = createFileRoute("/_app/dashboard")({
-  component: DashboardPage,
+  component: DashboardRoute,
   head: () => ({ meta: [{ title: "Inicio — CrediConfianza" }] }),
 });
 
@@ -35,6 +36,15 @@ function MetricCard({
       <div className="mt-1 font-display text-2xl font-bold">{value}</div>
       {hint && <div className="text-[11px] opacity-75 mt-0.5">{hint}</div>}
     </div>
+  );
+}
+
+/** El dashboard concentra sumas y totales: solo administrador. */
+function DashboardRoute() {
+  return (
+    <AdminOnly>
+      <DashboardPage />
+    </AdminOnly>
   );
 }
 
